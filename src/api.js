@@ -26,14 +26,33 @@ function client() {
   return clientPromise
 }
 
-async function rpc(fn, args) {
+const TIMEOUT_MS = 12000
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+// Llamada con tiempo límite. `retries` solo para operaciones que se pueden
+// repetir sin efectos dobles (lecturas, borrados, renombrar).
+async function rpc(fn, args, { retries = 0 } = {}) {
   const sb = await client()
-  const { data, error } = await sb.rpc(fn, args)
-  if (error) {
-    const code = KNOWN.find((k) => error.message?.includes(k)) ?? 'network'
-    throw new ApiError(code)
+  for (let attempt = 0; ; attempt++) {
+    const ctrl = new AbortController()
+    const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS)
+    try {
+      if (!navigator.onLine) throw new ApiError('offline')
+      const { data, error } = await sb.rpc(fn, args).abortSignal(ctrl.signal)
+      if (error) {
+        const code = KNOWN.find((k) => error.message?.includes(k))
+        throw new ApiError(code ?? 'network')
+      }
+      return data
+    } catch (e) {
+      const err = e instanceof ApiError ? e : new ApiError('network')
+      const transient = err.code === 'network' || err.code === 'offline'
+      if (!transient || attempt >= retries) throw err
+      await sleep(500 * 2 ** attempt)
+    } finally {
+      clearTimeout(timer)
+    }
   }
-  return data
 }
 
 const remote = {
@@ -42,7 +61,7 @@ const remote = {
     return { ownerToken: r.owner_token, shareToken: r.share_token }
   },
   async ownerGet(token) {
-    const r = await rpc('wl_owner_get', { p_owner_token: token })
+    const r = await rpc('wl_owner_get', { p_owner_token: token }, { retries: 2 })
     return { title: r.title, ownerName: r.owner_name, shareToken: r.share_token, gifts: r.gifts }
   },
   ownerSaveGift(token, g) {
@@ -56,13 +75,13 @@ const remote = {
     })
   },
   ownerDeleteGift(token, id) {
-    return rpc('wl_owner_delete_gift', { p_owner_token: token, p_id: id })
+    return rpc('wl_owner_delete_gift', { p_owner_token: token, p_id: id }, { retries: 1 })
   },
   ownerRename(token, title) {
-    return rpc('wl_owner_rename', { p_owner_token: token, p_title: title })
+    return rpc('wl_owner_rename', { p_owner_token: token, p_title: title }, { retries: 1 })
   },
   async familyGet(share) {
-    const r = await rpc('wl_family_get', { p_share_token: share })
+    const r = await rpc('wl_family_get', { p_share_token: share }, { retries: 2 })
     return {
       title: r.title,
       ownerName: r.owner_name,
@@ -73,7 +92,7 @@ const remote = {
     return rpc('wl_family_claim', { p_share_token: share, p_gift_id: id, p_name: name })
   },
   unclaim(share, id, key) {
-    return rpc('wl_family_unclaim', { p_share_token: share, p_gift_id: id, p_claim_key: key })
+    return rpc('wl_family_unclaim', { p_share_token: share, p_gift_id: id, p_claim_key: key }, { retries: 1 })
   },
 }
 
