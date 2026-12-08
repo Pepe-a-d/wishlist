@@ -55,7 +55,31 @@ async function rpc(fn, args, { retries = 0 } = {}) {
   }
 }
 
+// Añadir desde un enlace: la función wl-link lee nombre y precio de la tienda
+// y guarda el regalo. No se reintenta (crearía el regalo dos veces).
+async function addLink(token, input) {
+  if (!navigator.onLine) throw new ApiError('offline')
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), 25000)
+  try {
+    const res = await fetch(`${URL_}/functions/v1/wl-link`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: KEY },
+      body: JSON.stringify({ token, input }),
+      signal: ctrl.signal,
+    })
+    const data = await res.json().catch(() => null)
+    if (!res.ok || !data?.id) throw new ApiError(KNOWN.includes(data?.error) ? data.error : 'network')
+    return data
+  } catch (e) {
+    throw e instanceof ApiError ? e : new ApiError('network')
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 const remote = {
+  addFromInput: addLink,
   async createList(title, ownerName) {
     const r = await rpc('wl_create_list', { p_title: title, p_owner_name: ownerName })
     return { ownerToken: r.owner_token, shareToken: r.share_token }
@@ -116,7 +140,31 @@ function shareList(db, s) {
 }
 const pick = ({ id, name, note, url, price }) => ({ id, name, note, url, price })
 
+// Versión demo de wl-link: sin leer la tienda, el nombre sale de la dirección.
+function guessFromInput(input) {
+  const m = input.match(/https?:\/\/[^\s<>"']+/i)
+  if (!m) return { name: input.trim(), url: '' }
+  const url = m[0].replace(/[),.;!?]+$/, '')
+  let name = input.replace(m[0], ' ').replace(/\s+/g, ' ').trim()
+  try {
+    const u = new URL(url)
+    const slug = u.pathname
+      .split('/')
+      .filter((p) => /[a-z]{3,}-[a-z]/i.test(p))
+      .pop()
+    const words = slug?.replace(/\.[a-z]+$/i, '').split(/[-_]+/).filter((w) => !/\d{3,}/.test(w))
+    name ||= words?.length ? words.join(' ') : u.hostname.replace(/^www\./, '')
+  } catch {
+    name ||= url
+  }
+  return { name: name.charAt(0).toUpperCase() + name.slice(1), url }
+}
+
 const local = {
+  async addFromInput(t, input) {
+    const { name, url } = guessFromInput(input)
+    return this.ownerSaveGift(t, { name: name.slice(0, 120), note: '', url, price: '' })
+  },
   async createList(title, ownerName) {
     await wait()
     const db = load()

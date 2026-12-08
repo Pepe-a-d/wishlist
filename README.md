@@ -22,7 +22,8 @@ prueba en el navegador. Con `.env` usa la lista real de Supabase: no la ensucies
 con pruebas.
 
 - **Admin:** escribe un regalo y pulsa Enter; «Editar» para nota, enlace,
-  precio o borrar.
+  precio o borrar. Pegar un enlace de una tienda lo añade solo, con nombre y
+  precio; pegar varias líneas añade un regalo por línea.
 - **Familia:** «Copiar enlace para la familia» y ábrelo en una ventana privada.
 
 ## Conectar Supabase
@@ -40,6 +41,27 @@ con pruebas.
 La publishable key es pública por diseño. La seguridad está en el SQL: las
 tablas no se pueden leer directamente y todo pasa por funciones que comprueban
 el enlace. No uses nunca la `secret`/`service_role` key aquí.
+
+## Añadir desde un enlace (función `wl-link`)
+
+`supabase/functions/wl-link` lee el nombre y el precio de la página de la
+tienda (JSON-LD, Open Graph, Amazon) y guarda el regalo. Si la tienda bloquea a
+los servidores, el nombre sale del texto compartido o de la propia dirección.
+Se despliega con `verify_jwt = false`: la autenticación es el token de admin.
+
+```bash
+supabase functions deploy wl-link --no-verify-jwt
+```
+
+## Atajo de iPhone
+
+`python3 scripts/atajo.py <owner_token>` crea y firma
+`atajo/Añadir a la lista.shortcut`. Pásalo al iPhone por AirDrop y ábrelo.
+Luego, en cualquier tienda: **Compartir → Añadir a la lista**. Abierto desde la
+pantalla de inicio usa lo que haya en el portapapeles.
+
+El archivo lleva dentro el token de admin: `atajo/` no se sube a git y no se
+comparte.
 
 ## Publicar en GitHub Pages
 

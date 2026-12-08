@@ -307,7 +307,7 @@ async function ownerView(token) {
     </header>
     <form class="add" id="add" autocomplete="off">
       <div class="add-field">
-        <input name="name" maxlength="120" placeholder="Añadir un regalo" aria-label="Nombre del regalo nuevo" enterkeyhint="done" />
+        <input name="name" maxlength="2000" placeholder="Añade un regalo o pega un enlace" aria-label="Regalo nuevo: nombre o enlace de la tienda" enterkeyhint="done" autocapitalize="sentences" />
         <kbd aria-hidden="true">↵</kbd>
       </div>
       <button class="btn" type="submit">Añadir</button>
@@ -403,39 +403,96 @@ async function ownerView(token) {
   }
 
   // Añadir optimista: aparece al instante; el foco se queda en el campo.
+  // Si lo escrito lleva un enlace, la función wl-link lee nombre y precio de
+  // la tienda. Pegar varias líneas añade un regalo por línea.
   const add = document.getElementById('add')
   const input = add.elements.name
   const syncKbd = () => add.classList.toggle('has-text', !!input.value.trim())
   input.addEventListener('input', syncKbd)
+
+  const LINK = /https?:\/\/\S+/i
+  let queue = Promise.resolve()
+
+  function addOne(text) {
+    const link = text.match(LINK)?.[0]
+    const temp = {
+      id: `tmp-${crypto.randomUUID()}`,
+      name: link ? hostOf(link) || 'Enlace' : text.slice(0, 120),
+      note: link ? 'Leyendo la tienda…' : '',
+      url: '',
+      price: '',
+      pending: true,
+    }
+    data.gifts.push(temp)
+    render()
+    // En cola: se guardan en orden aunque se peguen muchos a la vez.
+    const job = queue.then(async () => {
+      try {
+        const saved = link
+          ? await api.addFromInput(token, text)
+          : await api.ownerSaveGift(token, { name: temp.name, note: '', url: '', price: '' })
+        view.adopt(temp.id, saved.id)
+        Object.assign(temp, saved, { pending: false })
+        render()
+        return true
+      } catch (e) {
+        await view.remove(temp.id)
+        data.gifts = data.gifts.filter((x) => x !== temp)
+        render()
+        throw e
+      }
+    })
+    queue = job.catch(() => {})
+    return job
+  }
+
   add.addEventListener('submit', async (ev) => {
     ev.preventDefault()
-    const name = input.value.trim()
-    if (!name) {
+    const text = input.value.trim()
+    if (!text) {
       add.classList.add('shake')
       setTimeout(() => add.classList.remove('shake'), 300)
       return input.focus()
     }
-    const temp = { id: `tmp-${crypto.randomUUID()}`, name, note: '', url: '', price: '', pending: true }
-    data.gifts.push(temp)
     input.value = ''
     syncKbd()
-    render()
     input.focus()
     try {
-      const saved = await api.ownerSaveGift(token, { name, note: '', url: '', price: '' })
-      view.adopt(temp.id, saved.id)
-      Object.assign(temp, saved, { pending: false })
-      render()
+      await addOne(text)
+      if (LINK.test(text)) toast('Añadido')
     } catch (e) {
-      await view.remove(temp.id)
-      data.gifts = data.gifts.filter((x) => x !== temp)
-      render()
       if (!input.value) {
-        input.value = name
+        input.value = text
         syncKbd()
       }
       fail(e)
     }
+  })
+
+  // Pegar: varias líneas → varios regalos; un enlace en el campo vacío → se
+  // añade solo, sin pulsar nada más.
+  input.addEventListener('paste', async (e) => {
+    const text = e.clipboardData?.getData('text') ?? ''
+    const lines = text.split(/\r?\n/).map((l) => l.trim().replace(/^([-*•·]|\d+[.)])\s+/, '')).filter(Boolean)
+    const single = lines.length === 1 && !input.value.trim() && LINK.test(lines[0])
+    if (lines.length < 2 && !single) return
+    e.preventDefault()
+    const batch = lines.slice(0, 30)
+    const results = await Promise.allSettled(batch.map(addOne))
+    const ok = results.filter((r) => r.status === 'fulfilled').length
+    const failed = results.find((r) => r.status === 'rejected')
+    if (failed) {
+      const left = batch.filter((_, i) => results[i].status === 'rejected')
+      if (left.length === 1 && !input.value) {
+        input.value = left[0]
+        syncKbd()
+      }
+      fail(failed.reason)
+      if (ok) toast(`Añadidos ${ok}; ${left.length} no se pudieron añadir`, { error: true })
+    } else {
+      toast(ok === 1 ? 'Añadido' : `Añadidos ${ok} regalos`)
+    }
+    if (lines.length > 30) toast('Solo se añaden 30 de golpe', { error: true })
   })
 
   const title = document.getElementById('title')
