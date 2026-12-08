@@ -1,12 +1,13 @@
 # Wish-list de Navidad
 
-Web para hacer tu lista de regalos y compartirla con la familia. Tú añades los
-deseos; tu familia los ve con un enlace y marca «Lo regalo yo» para no repetir.
-Tú no ves quién regala qué.
+Mi lista de regalos para compartir con la familia. Una sola lista: yo la edito
+con mi enlace de admin; la familia la ve con su enlace y marca «Lo regalo yo»
+para no repetir. Yo no veo quién regala qué.
 
 - **Vite**, JavaScript sin framework.
-- **Supabase** como backend (gratis). Sin cuentas de usuario: cada lista tiene un
-  enlace de edición secreto y otro enlace para la familia.
+- **Supabase** como backend (gratis). Sin cuentas de usuario: la lista tiene un
+  enlace de admin secreto (`#/e/<owner_token>`) y otro para la familia
+  (`#/l/<share_token>`). Desde la web no se pueden crear listas nuevas.
 - Sin Supabase configurado funciona en **modo demo** (todo en el navegador).
 
 ## Probar en local
@@ -16,12 +17,13 @@ npm install
 npm run dev
 ```
 
-Abre http://localhost:5188. Sin `.env` está en modo demo.
+Abre http://localhost:5188. Sin `.env` está en modo demo y crea una lista de
+prueba en el navegador. Con `.env` usa la lista real de Supabase: no la ensucies
+con pruebas.
 
-- **Dueño:** crea una lista, añade, edita y borra deseos.
-- **Familia:** pulsa «Copiar enlace» y ábrelo. Como el navegador sabe que la
-  lista es tuya, avisa de spoilers; pulsa «Entrar igualmente». Para verlo como
-  lo vería tu familia, abre el enlace en una ventana privada.
+- **Admin:** escribe un regalo y pulsa Enter; «Editar» para nota, enlace,
+  precio o borrar.
+- **Familia:** «Copiar enlace para la familia» y ábrelo en una ventana privada.
 
 ## Conectar Supabase
 
@@ -30,8 +32,10 @@ Abre http://localhost:5188. Sin `.env` está en modo demo.
    `supabase/schema.sql` y pulsa **Run**.
 3. En **Project Settings → API Keys** copia la *Project URL* y la
    *publishable key* (`sb_publishable_…`; si tu proyecto es antiguo, la `anon`).
-4. Copia `.env.example` a `.env` y pega los dos valores. Reinicia `npm run dev`:
-   el aviso de modo demo desaparece.
+4. Copia `.env.example` a `.env` y pega los dos valores.
+5. Crea la lista en el SQL Editor con
+   `select wl_create_list('Mi lista de Navidad', '');` y abre
+   `<web>/#/e/<owner_token>`.
 
 La publishable key es pública por diseño. La seguridad está en el SQL: las
 tablas no se pueden leer directamente y todo pasa por funciones que comprueban
@@ -48,9 +52,8 @@ el enlace. No uses nunca la `secret`/`service_role` key aquí.
 
 ## Ojo
 
-- Quien tenga tu enlace de edición puede cambiar la lista. Guárdalo: si lo
-  pierdes, no hay forma de recuperarla (queda guardado en el navegador donde la
-  creaste).
+- Quien tenga el enlace de admin puede cambiar la lista. Si lo pierdes, se
+  recupera en Supabase: `select owner_token from lists;`.
 - Si abres tú el enlace de la familia, verás las reservas.
 - Supabase pausa los proyectos gratis tras 7 días sin uso; se reactivan desde
   el panel.

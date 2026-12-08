@@ -1,5 +1,8 @@
 -- Wish-list de Navidad · esquema para Supabase
 -- Pégalo entero en SQL Editor → New query → Run. Se puede ejecutar más de una vez.
+-- La web es para una sola lista. Se crea una vez desde el SQL Editor con:
+--   select wl_create_list('Mi lista de Navidad', '');
+-- y el enlace de admin es <web>/#/e/<owner_token>.
 --
 -- Cómo funciona la seguridad, sin cuentas de usuario:
 --   · Cada lista tiene dos claves largas y aleatorias:
@@ -175,7 +178,7 @@ end $$;
 -- ---------- Permisos: solo las funciones son públicas ----------
 
 revoke execute on function public.wl_gift_json(public.gifts)                              from public, anon, authenticated;
-revoke execute on function public.wl_create_list(text, text)                               from public;
+revoke execute on function public.wl_create_list(text, text)                               from public, anon, authenticated;
 revoke execute on function public.wl_owner_get(text)                                       from public;
 revoke execute on function public.wl_owner_save_gift(text, uuid, text, text, text, text)   from public;
 revoke execute on function public.wl_owner_delete_gift(text, uuid)                         from public;
@@ -184,7 +187,6 @@ revoke execute on function public.wl_family_get(text)                           
 revoke execute on function public.wl_family_claim(text, uuid, text)                        from public;
 revoke execute on function public.wl_family_unclaim(text, uuid, text)                      from public;
 
-grant execute on function public.wl_create_list(text, text)                               to anon, authenticated;
 grant execute on function public.wl_owner_get(text)                                       to anon, authenticated;
 grant execute on function public.wl_owner_save_gift(text, uuid, text, text, text, text)   to anon, authenticated;
 grant execute on function public.wl_owner_delete_gift(text, uuid)                         to anon, authenticated;
